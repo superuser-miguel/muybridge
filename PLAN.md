@@ -35,8 +35,30 @@ argument. Nothing else in the codebase assembles ffmpeg arguments.
 
 ```text
 ffmpeg -hide_banner -nostdin (-y|-n) [-ss START] [-to END] -i INPUT
-       -vf fps=RATE [-q:v Q] -progress pipe:1 -nostats OUTDIR/NAME_%0Nd[SUFFIX].EXT
+       (-vf fps=RATE | -vf fps=1/SECONDS | -fps_mode passthrough)
+       [-q:v Q] -progress pipe:1 -nostats OUTDIR/NAME_%0Nd[SUFFIX].EXT
 ```
+
+How often a frame is taken is a `Rate`, one of three:
+
+| Mode | Argv | Notes |
+| --- | --- | --- |
+| Frames per second | `-vf fps=RATE` | the two reference commands |
+| Every few seconds | `-vf fps=1/SECONDS` | the same filter as a fraction: exact where a typed reciprocal (0.333…) is not |
+| Every frame | `-fps_mode passthrough` | **no `fps` filter at all**. `fps=<source rate>` is not the same thing: on variable frame rate video it re-times the stream, and without passthrough the image2 muxer duplicates and drops frames too |
+
+Verified 2026-12-02 against ffmpeg 8.1.3 on the host and the bundled 8.1.2 in
+the sandbox: every frame of a 600-frame CFR clip writes 600 files, a 10 s range
+of it writes 300, a VFR clip with 266 frames writes 266 (where `fps=30` would
+write 598), and `fps=1/2.5` over 20 s writes 8. `out_time` stays span-relative
+in passthrough, so progress needs no special case.
+
+A third command exists only to count: `probe::count_frames_argv`
+(`ffprobe -count_packets … stream=nb_read_packets`). Matroska and WebM record
+no frame count and a VFR file's stated rate can be far off (the clip above says
+30 fps), so every-frame jobs ask for an exact packet count — a pass over the
+file without decoding, 0.26 s on a 235 MB clip — and only when that mode is
+selected.
 
 Deviations from the hand-typed originals, each for a reason:
 
@@ -81,7 +103,8 @@ crates/muybridge        the app. window.rs (composite template + all signal
                         filmstrip.rs (the one self-drawing widget).
 src/ui/window.blp       the entire layout. Rust builds no widget tree.
 data/                   desktop entry, AppStream metainfo, icon, gresource
-build-aux/              the Meson -> cargo bridge, publish-repo.sh
+build-aux/              the Meson -> cargo bridge, publish-repo.sh, and
+                        headless.sh (GUI checks on a display nobody sees)
 ```
 
 Subprocess-wrapper architecture, as with the author's other tools: the UI never
@@ -104,9 +127,11 @@ One scrolling page of preference groups, in the order a job is described:
 2. **Preview** — a frame, a filmstrip and the selected span (only once ffprobe
    has reported a duration; without one there is nothing to lay tiles along)
 3. **Range** — off means the whole video; on reveals start and end
-4. **Frames** — rate, format, and (for JPEG) quality
+4. **Frames** — how often to take one (per second, every few seconds, or every
+   frame), format, and (for JPEG) quality
 5. **Output** — folder, name, suffix, counter digits, overwrite
-6. **Will write** — the first filename and the frame estimate, live
+6. **Will write** — the first filename, the frame estimate and a rough size,
+   live. A job estimated past 2 GB asks once before it starts
 
 Every control feeds `current_job()`, which returns either a validated `Job` or
 the one sentence explaining why it isn't ready. That sentence goes in the
@@ -225,17 +250,18 @@ reach the network even if the sandbox let it.
   1. Excludes-style **backlog polish**: remember the output folder between
      runs, and re-request it through the portal on the next launch
   2. **Scale** — an optional output size, `-vf fps=…,scale=…`
-  3. **"Every N seconds"** as an alternative to frames-per-second, since that
-     is how the job is often actually described
+  3. ~~**"Every N seconds"**~~ **DONE (2026-12-02)**, with item 6: the "Take"
+     row's second mode, `-vf fps=1/SECONDS`
   4. **More output formats** — AVIF, WebP, TIFF. Sized and measured already;
      see §8 for the numbers, the per-format argv shapes and the test list
   5. **Batch** — a queue of videos sharing one set of settings
-  6. **Every frame** — approved 2026-11-27. A third rate mode next to
-     frames-per-second and every-N-seconds: write each decoded frame exactly
-     once (`-fps_mode passthrough`, **no** `fps` filter — a fixed fps re-times
-     VFR video), `%05d` counter, a frame count from ffprobe and an **estimated
-     size** with a warning past ~2 GB, because this mode fills disks.
-     Part two, approved with it: **source frame numbers in still filenames**,
+  6. **Every frame — DONE (2026-12-02).** The "Take" row's third mode: each
+     decoded frame written exactly once (`-fps_mode passthrough`, **no** `fps`
+     filter), the counter raised to five digits when the mode is picked, an
+     exact frame count from ffprobe, a size estimate in "Will write" and a
+     confirmation past 2 GB. See §2. 61 tests.
+     Part two, approved with it and **not started**: **source frame numbers in
+     still filenames**,
      `<stem>_<NNNN>_f<frame>.png` (counter first so sorting is unchanged), plus
      a PNG text chunk with the exact pts and source. Upscale's `findframe.py`
      then looks the frame up instead of searching the whole video. With
@@ -252,6 +278,10 @@ reach the network even if the sandbox let it.
 
 The house pipeline (vault: "Flatpak distribution house rules" and "Flatpak dev
 builds - house rules"). First run for v0.1.0 on 2026-08-13.
+
+**Runtime: always the latest released GNOME runtime** (51 since 2026-12-02).
+All three manifests move together, and the bump is the first thing done when
+the project is picked up, verified with a Devel build.
 
 Three manifests, three jobs:
 
@@ -325,10 +355,11 @@ PNG and JPEG are the only options today because the bundle is configured with
 ffmpeg's.
 
 **Nothing new needs bundling.** Every library is already in
-`org.gnome.Platform//49` — verified, not assumed:
+`org.gnome.Platform//51` — verified, not assumed (re-checked 2026-12-02 after
+the move from 49; libjxl and SVT-AV1 each moved up a version):
 
 ```
-libwebp.so.7   libjxl.so.0.11   libaom.so.3   libSvtAv1Enc.so.3   libopenjp2   libtiff.so.6
+libwebp.so.7   libjxl.so.0.12   libaom.so.3   libSvtAv1Enc.so.4   libtiff.so.6
 ```
 
 so `--enable-libwebp --enable-libjxl --enable-libsvtav1 --enable-libaom` cost a
@@ -439,6 +470,18 @@ is empirical confirmation of that choice, not a new finding for it.
 filmstrip is a working, tested precursor to that timeline — custom `snapshot()`
 widget, inset track, draggable in/out handles, dimming outside the selection,
 tested hit-test geometry. See §4 and `crates/muybridge/src/filmstrip.rs`.
+
+### A measured size estimate
+
+The size in "Will write" is frames × pixels × a fixed bytes-per-pixel figure
+(PNG 1.0, JPEG 0.12 at `-q:v 3`). Measured 2026-12-02 on five phone videos, PNG
+ran 0.19–0.87 B/px and JPEG q3 0.02–0.12; older camera clips gave PNG 1.4–2.2.
+A several-fold swing with content is the nature of it, so the figure leans high
+and the row says "roughly".
+
+It could be measured instead of assumed: the preview already reads one PNG
+frame back through `image2pipe`, so one full-size grab from the selected range
+gives that video's real bytes per frame for a fifth of a second's work.
 
 ### Other
 

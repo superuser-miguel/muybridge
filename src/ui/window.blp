@@ -141,6 +141,18 @@ template $MuybridgeWindow: Adw.ApplicationWindow {
             Adw.PreferencesGroup {
               title: _("Frames");
 
+              Adw.ComboRow rate_mode_row {
+                title: _("Take");
+
+                model: StringList {
+                  strings [
+                    _("Frames per second"),
+                    _("Every few seconds"),
+                    _("Every frame"),
+                  ]
+                };
+              }
+
               Adw.SpinRow fps_row {
                 title: _("Frames per second");
                 subtitle: _("How often to sample the video, not its own frame rate");
@@ -152,6 +164,21 @@ template $MuybridgeWindow: Adw.ApplicationWindow {
                   value: 3.33;
                   step-increment: 0.01;
                   page-increment: 1;
+                };
+              }
+
+              Adw.SpinRow interval_row {
+                title: _("Seconds between frames");
+                subtitle: _("One frame is taken each time this much video has passed");
+                digits: 2;
+                visible: false;
+
+                adjustment: Adjustment {
+                  lower: 0.01;
+                  upper: 86400;
+                  value: 5;
+                  step-increment: 0.5;
+                  page-increment: 10;
                 };
               }
 

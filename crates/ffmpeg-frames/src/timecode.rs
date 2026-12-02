@@ -50,8 +50,7 @@ impl Timecode {
                 part.parse().map_err(|_| TimecodeError::Malformed)?
             } else {
                 // Whole hours/minutes only.
-                part.parse::<u32>()
-                    .map_err(|_| TimecodeError::Malformed)? as f64
+                part.parse::<u32>().map_err(|_| TimecodeError::Malformed)? as f64
             };
             if !value.is_finite() || value < 0.0 {
                 return Err(TimecodeError::Malformed);

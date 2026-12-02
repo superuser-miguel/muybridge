@@ -26,7 +26,8 @@
       <li>Trim to a range by dragging on the filmstrip, or by typing exact timecodes</li>
       <li>Step a timecode with the arrow keys, one component at a time</li>
       <li>Show the video's size, codec, frame rate and length before you start</li>
-      <li>Estimate how many frames a job will write, before it writes any</li>
+      <li>Take frames at a set rate, one every few seconds, or every frame of the video</li>
+      <li>Estimate how many frames a job will write and how much disk they need, before it writes any</li>
       <li>Report live progress, and stop cleanly when you cancel</li>
       <li>Name the sequence, choose the counter width, and add a suffix</li>
       <li>Take a video dropped on the window, or opened from your file manager</li>

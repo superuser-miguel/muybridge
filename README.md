@@ -20,7 +20,9 @@ ffmpeg -ss 00:17:11.448 -to 00:38:54.374 -i video.mp4 -vf fps=3.33 out/video_%04
 ```
 
 `crates/ffmpeg-frames` builds exactly that, and its tests pin both commands
-argument for argument. Two flags are added that a GUI can't do without —
+argument for argument. Two variations exist: `-vf fps=1/5` for "one frame every
+five seconds", and `-fps_mode passthrough` with no `fps` filter for "every
+frame". Two flags are added that a GUI can't do without —
 `-nostdin` so ffmpeg never waits on a terminal that isn't there, and
 `-progress pipe:1 -nostats` for machine-readable progress instead of a
 redrawing status line — plus an explicit `-y`/`-n`, because the interactive
@@ -31,10 +33,12 @@ with a space, a quote or a `$` in it is just a filename.
 
 ## What it does
 
-- **Any sample rate** — 0.01 to 240 frames per second of video
+- **Any sample rate** — so many frames per second (0.01 to 240), one frame
+  every few seconds, or **every frame** of the video, each written exactly once
 - **Trim** to a range with `HH:MM:SS.mmm` start and end times
 - **Details up front** — size, codec, frame rate and length, read with ffprobe
-- **An estimate before you commit** — roughly how many frames the job will write
+- **An estimate before you commit** — roughly how many frames the job will
+  write and how much disk they will take, with a question first past 2 GB
 - **Live progress**, and a cancel that stops cleanly and keeps what it wrote
 - **Naming you control** — base name, counter width, and a suffix after the counter
 - **PNG or JPEG**, with a quality setting for JPEG

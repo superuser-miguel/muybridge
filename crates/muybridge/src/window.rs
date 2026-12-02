@@ -20,7 +20,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ffmpeg_frames::preview::{self, Scale};
-use ffmpeg_frames::{format_number, Format, Job, JobError, Probe, Progress, Timecode};
+use ffmpeg_frames::{
+    format_number, format_size, Format, Job, JobError, Probe, Progress, Rate, Timecode,
+    EVERY_FRAME_DIGITS, LARGE_OUTPUT_BYTES,
+};
 
 use crate::filmstrip::{FilmStrip, TILE_COUNT};
 use crate::runner::{self, FrameGrab, Outcome, Runner, Status};
@@ -42,6 +45,12 @@ const EMPTY_VIDEO_SUBTITLE: &str = "Click to pick a video, or drop one on the wi
 const EMPTY_DETAILS: &str = "—";
 const DEFAULT_START: &str = "00:00:00.000";
 const DEFAULT_FPS: f64 = 3.33;
+const DEFAULT_INTERVAL: f64 = 5.0;
+
+// Order of the "Take" combo row in the Blueprint.
+const MODE_PER_SECOND: u32 = 0;
+const MODE_EVERY_SECONDS: u32 = 1;
+const MODE_EVERY_FRAME: u32 = 2;
 const DEFAULT_QUALITY: f64 = 3.0;
 const DEFAULT_DIGITS: f64 = 4.0;
 
@@ -67,6 +76,8 @@ mod imp {
         /// Length of the running job's span, for the progress fraction.
         pub run_span: Option<f64>,
         pub run_estimate: Option<u64>,
+        /// An ffprobe packet count is in flight (see `ensure_frame_count`).
+        pub counting_frames: bool,
         /// Where the last finished run wrote, for the banner's Open Folder.
         pub last_output_dir: Option<PathBuf>,
 
@@ -116,7 +127,11 @@ mod imp {
         #[template_child]
         pub end_row: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub rate_mode_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
         pub fps_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub interval_row: TemplateChild<adw::SpinRow>,
         #[template_child]
         pub format_row: TemplateChild<adw::ComboRow>,
         #[template_child]
@@ -202,7 +217,12 @@ impl MuybridgeWindow {
 
         // Rows that display user data (filenames, paths, error text) must not
         // read it as Pango markup — an "&" in a filename is just an "&".
-        for row in [&*imp.video_row, &*imp.details_row, &*imp.folder_row, &*imp.preview_row] {
+        for row in [
+            &*imp.video_row,
+            &*imp.details_row,
+            &*imp.folder_row,
+            &*imp.preview_row,
+        ] {
             row.set_use_markup(false);
         }
 
@@ -211,6 +231,7 @@ impl MuybridgeWindow {
         }
         self.update_output_row();
         self.sync_format_rows();
+        self.sync_rate_rows();
         self.setup_actions();
         self.setup_drop_target();
         self.setup_filmstrip();
@@ -257,14 +278,29 @@ impl MuybridgeWindow {
                 win.update_preview();
             }
         ));
-        for row in [&*imp.fps_row, &*imp.digits_row, &*imp.quality_row] {
+        imp.rate_mode_row.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.on_rate_mode_changed()
+        ));
+        for row in [
+            &*imp.fps_row,
+            &*imp.interval_row,
+            &*imp.digits_row,
+            &*imp.quality_row,
+        ] {
             row.connect_value_notify(glib::clone!(
                 #[weak(rename_to = win)]
                 self,
                 move |_| win.update_preview()
             ));
         }
-        for row in [&*imp.start_row, &*imp.end_row, &*imp.stem_row, &*imp.suffix_row] {
+        for row in [
+            &*imp.start_row,
+            &*imp.end_row,
+            &*imp.stem_row,
+            &*imp.suffix_row,
+        ] {
             row.connect_changed(glib::clone!(
                 #[weak(rename_to = win)]
                 self,
@@ -278,6 +314,74 @@ impl MuybridgeWindow {
         ));
 
         self.update_preview();
+        self.maybe_screenshot();
+    }
+
+    /// Dev aid for `build-aux/headless.sh`: if `MUYBRIDGE_SHOT=/path.png` is
+    /// set, picture the window after a beat (so ffprobe and the filmstrip have
+    /// landed) and quit. Rendered through GTK's own renderer, so it needs no
+    /// screenshot tool and works on a display nobody is looking at.
+    ///
+    /// `MUYBRIDGE_SHOT_DELAY=<seconds>` waits longer, `MUYBRIDGE_SHOT_SIZE=WxH`
+    /// sizes the window, and, since nothing can click on a headless display,
+    /// `MUYBRIDGE_SHOT_MODE=<0|1|2>` picks the "Take" mode first and
+    /// `MUYBRIDGE_SHOT_EXTRACT=1` presses Extract a second before the picture.
+    fn maybe_screenshot(&self) {
+        let Some(path) = std::env::var_os("MUYBRIDGE_SHOT") else {
+            return;
+        };
+        let var = |name: &str| std::env::var(name).ok();
+        if let Some((w, h)) = var("MUYBRIDGE_SHOT_SIZE").and_then(|size| {
+            let (w, h) = size.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        }) {
+            self.set_default_size(w, h);
+        }
+        if let Some(mode) = var("MUYBRIDGE_SHOT_MODE").and_then(|mode| mode.parse().ok()) {
+            self.imp().rate_mode_row.set_selected(mode);
+        }
+        let delay: u32 = var("MUYBRIDGE_SHOT_DELAY")
+            .and_then(|delay| delay.parse().ok())
+            .unwrap_or(3);
+        if var("MUYBRIDGE_SHOT_EXTRACT").is_some() {
+            glib::timeout_add_seconds_local_once(
+                delay.saturating_sub(1),
+                glib::clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move || win.start_extraction()
+                ),
+            );
+        }
+        glib::timeout_add_seconds_local_once(
+            delay,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move || {
+                    match win.snapshot_to_texture() {
+                        Some(texture) => {
+                            if let Err(error) = texture.save_to_png(&path) {
+                                eprintln!("screenshot: {error}");
+                            }
+                        }
+                        None => eprintln!("screenshot: the window has nothing to render yet"),
+                    }
+                    if let Some(app) = win.application() {
+                        app.quit();
+                    }
+                }
+            ),
+        );
+    }
+
+    fn snapshot_to_texture(&self) -> Option<gdk::Texture> {
+        let renderer = self.native()?.renderer()?;
+        let paintable = gtk::WidgetPaintable::new(Some(self));
+        let snapshot = gtk::Snapshot::new();
+        paintable.snapshot(&snapshot, f64::from(self.width()), f64::from(self.height()));
+        let node = snapshot.to_node()?;
+        Some(renderer.render_texture(node, None))
     }
 
     fn setup_actions(&self) {
@@ -460,7 +564,10 @@ impl MuybridgeWindow {
     /// which reads as progress rather than as a stall.
     fn build_filmstrip(&self) {
         let imp = self.imp();
-        let (video, duration) = (self.imp().state.borrow().video.clone(), self.video_duration());
+        let (video, duration) = (
+            self.imp().state.borrow().video.clone(),
+            self.video_duration(),
+        );
         let (Some(video), Some(duration)) = (video, duration) else {
             return;
         };
@@ -472,7 +579,12 @@ impl MuybridgeWindow {
         };
         imp.film_strip.reset(duration);
         self.sync_strip_from_rows();
-        self.request_tile(video, ffmpeg_frames::tile_times(duration, TILE_COUNT), 0, run);
+        self.request_tile(
+            video,
+            ffmpeg_frames::tile_times(duration, TILE_COUNT),
+            0,
+            run,
+        );
     }
 
     fn request_tile(&self, video: PathBuf, times: Vec<f64>, index: usize, run: u64) {
@@ -513,12 +625,7 @@ impl MuybridgeWindow {
             return;
         };
         let (start, end) = if imp.trim_row.is_active() {
-            let row_time = |row| {
-                parse_row_time(row)
-                    .ok()
-                    .flatten()
-                    .map(Timecode::seconds)
-            };
+            let row_time = |row| parse_row_time(row).ok().flatten().map(Timecode::seconds);
             (
                 row_time(&imp.start_row).unwrap_or(0.0),
                 row_time(&imp.end_row).unwrap_or(duration),
@@ -581,6 +688,7 @@ impl MuybridgeWindow {
             imp.stem_row.upcast_ref(),
             imp.suffix_row.upcast_ref(),
             imp.fps_row.upcast_ref(),
+            imp.interval_row.upcast_ref(),
             imp.digits_row.upcast_ref(),
             imp.quality_row.upcast_ref(),
         ] {
@@ -643,7 +751,11 @@ impl MuybridgeWindow {
                 ignored += 1;
                 continue;
             };
-            let slot = if path.is_dir() { &mut folder } else { &mut video };
+            let slot = if path.is_dir() {
+                &mut folder
+            } else {
+                &mut video
+            };
             if slot.is_none() {
                 *slot = Some(path);
             } else {
@@ -733,7 +845,9 @@ impl MuybridgeWindow {
         imp.end_row.set_text("");
 
         // Frames.
+        imp.rate_mode_row.set_selected(MODE_PER_SECOND);
         imp.fps_row.set_value(DEFAULT_FPS);
+        imp.interval_row.set_value(DEFAULT_INTERVAL);
         imp.format_row.set_selected(Format::Png.index());
         imp.quality_row.set_value(DEFAULT_QUALITY);
 
@@ -749,6 +863,7 @@ impl MuybridgeWindow {
         imp.status_label.set_label("");
 
         self.sync_format_rows();
+        self.sync_rate_rows();
         self.update_preview();
     }
 
@@ -769,7 +884,11 @@ impl MuybridgeWindow {
         let mut job = Job::new(video, output_dir);
         job.stem = imp.stem_row.text().to_string();
         job.suffix = imp.suffix_row.text().to_string();
-        job.fps = imp.fps_row.value();
+        job.rate = match imp.rate_mode_row.selected() {
+            MODE_EVERY_SECONDS => Rate::EverySeconds(imp.interval_row.value()),
+            MODE_EVERY_FRAME => Rate::EveryFrame,
+            _ => Rate::PerSecond(imp.fps_row.value()),
+        };
         job.digits = imp.digits_row.value().round() as u8;
         job.format = Format::from_index(imp.format_row.selected());
         job.quality = imp.quality_row.value().round() as u8;
@@ -815,10 +934,19 @@ impl MuybridgeWindow {
 
         match self.current_job() {
             Ok(job) => {
-                let duration = self.video_duration();
+                let probe = self.probe_or_default();
                 let mut text = job.example_filename();
-                if let Some(frames) = job.estimated_frames(duration) {
-                    text.push_str(&format!("  ·  about {frames} frames"));
+                if let Some(frames) = job.estimated_frames(&probe) {
+                    text.push_str(&format!(
+                        "  ·  about {frames} {}",
+                        plural(frames, "frame", "frames")
+                    ));
+                    if let Some(bytes) = job.estimated_bytes(frames, &probe) {
+                        text.push_str(&format!("  ·  roughly {}", format_size(bytes)));
+                    }
+                    if !job.counter_fits(frames) {
+                        text.push_str("  ·  more frames than the counter has digits for");
+                    }
                 }
                 imp.preview_row.set_subtitle(&text);
                 imp.extract_button.set_sensitive(!running);
@@ -828,6 +956,11 @@ impl MuybridgeWindow {
                 imp.extract_button.set_sensitive(false);
             }
         }
+    }
+
+    /// What ffprobe said about the video, or nothing known yet.
+    fn probe_or_default(&self) -> Probe {
+        self.imp().state.borrow().probe.clone().unwrap_or_default()
     }
 
     fn video_duration(&self) -> Option<f64> {
@@ -943,6 +1076,7 @@ impl MuybridgeWindow {
                 .set_subtitle("ffprobe could not read this file"),
         }
         self.update_preview();
+        self.ensure_frame_count();
 
         // A duration is what makes a filmstrip possible; without one there is
         // nothing to measure the tiles against.
@@ -1011,6 +1145,83 @@ impl MuybridgeWindow {
         self.update_preview();
     }
 
+    /// Show the one rate control the chosen mode uses.
+    fn sync_rate_rows(&self) {
+        let imp = self.imp();
+        let mode = imp.rate_mode_row.selected();
+        imp.fps_row.set_visible(mode == MODE_PER_SECOND);
+        imp.interval_row.set_visible(mode == MODE_EVERY_SECONDS);
+        imp.rate_mode_row.set_subtitle(if mode == MODE_EVERY_FRAME {
+            "Each frame of the video is written once. This can fill a disk"
+        } else {
+            ""
+        });
+    }
+
+    /// Every-frame jobs are estimated from a frame count. When the container
+    /// did not record one, ask ffprobe to count packets: exact, and the only
+    /// honest number for variable frame rate video. Asked for at most once per
+    /// video, and only when this mode is actually in use.
+    fn ensure_frame_count(&self) {
+        let imp = self.imp();
+        if imp.rate_mode_row.selected() != MODE_EVERY_FRAME {
+            return;
+        }
+        let path = {
+            let mut state = imp.state.borrow_mut();
+            let needed = state
+                .probe
+                .as_ref()
+                .is_some_and(|probe| probe.frame_count.is_none());
+            if !needed || state.counting_frames {
+                return;
+            }
+            let Some(path) = state.video.clone() else {
+                return;
+            };
+            state.counting_frames = true;
+            path
+        };
+
+        runner::run_ffprobe(
+            ffmpeg_frames::count_frames_argv(&path),
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |counted| {
+                    {
+                        let mut state = win.imp().state.borrow_mut();
+                        state.counting_frames = false;
+                        // The video may have changed while ffprobe was reading.
+                        if state.video.as_ref() != Some(&path) {
+                            return;
+                        }
+                        if let (Some(probe), Some(counted)) = (state.probe.as_mut(), counted) {
+                            probe.frame_count = counted.frame_count;
+                        }
+                    }
+                    win.update_preview();
+                    // A different video may be waiting for its own count.
+                    win.ensure_frame_count();
+                }
+            ),
+        );
+    }
+
+    fn on_rate_mode_changed(&self) {
+        let imp = self.imp();
+        // Every frame runs past a four-digit counter in under three minutes of
+        // 60 fps video, and names that outgrow the counter stop sorting.
+        if imp.rate_mode_row.selected() == MODE_EVERY_FRAME
+            && imp.digits_row.value() < f64::from(EVERY_FRAME_DIGITS)
+        {
+            imp.digits_row.set_value(f64::from(EVERY_FRAME_DIGITS));
+        }
+        self.sync_rate_rows();
+        self.update_preview();
+        self.ensure_frame_count();
+    }
+
     fn sync_format_rows(&self) {
         let imp = self.imp();
         let format = Format::from_index(imp.format_row.selected());
@@ -1020,7 +1231,6 @@ impl MuybridgeWindow {
     // ------------------------------------------------------------ running
 
     fn start_extraction(&self) {
-        let imp = self.imp();
         let job = match self.current_job() {
             Ok(job) => job,
             Err(message) => {
@@ -1028,6 +1238,49 @@ impl MuybridgeWindow {
                 return;
             }
         };
+
+        // A job that will write gigabytes gets one question first. The
+        // estimate is rough, so this only catches the clearly large ones.
+        let probe = self.probe_or_default();
+        let large = job
+            .estimated_frames(&probe)
+            .and_then(|frames| Some((frames, job.estimated_bytes(frames, &probe)?)))
+            .filter(|(_, bytes)| *bytes >= LARGE_OUTPUT_BYTES);
+        match large {
+            Some((frames, bytes)) => self.confirm_large_job(job, frames, bytes),
+            None => self.run_job(job),
+        }
+    }
+
+    fn confirm_large_job(&self, job: Job, frames: u64, bytes: u64) {
+        let dialog = adw::AlertDialog::new(
+            Some("Write This Many Frames?"),
+            Some(&format!(
+                "This will write about {frames} frames, roughly {} in {}.",
+                format_size(bytes),
+                display_path(&job.output_dir)
+            )),
+        );
+        dialog.add_responses(&[("cancel", "_Cancel"), ("extract", "_Extract")]);
+        dialog.set_response_appearance("extract", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            Some("extract"),
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |_, _| win.run_job(job.clone())
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    fn run_job(&self, job: Job) {
+        let imp = self.imp();
+        if imp.state.borrow().runner.is_some() {
+            return;
+        }
 
         if let Err(error) = std::fs::create_dir_all(&job.output_dir) {
             self.toast(&format!("Cannot write to that folder: {error}"));
@@ -1038,11 +1291,12 @@ impl MuybridgeWindow {
         // not worth slowing it down for.
         self.cancel_previews();
 
-        let duration = self.video_duration();
+        // Read the probe before borrowing the state mutably below.
+        let probe = self.probe_or_default();
         {
             let mut state = imp.state.borrow_mut();
-            state.run_span = job.range_seconds(duration);
-            state.run_estimate = job.estimated_frames(duration);
+            state.run_span = job.range_seconds(probe.duration);
+            state.run_estimate = job.estimated_frames(&probe);
         }
 
         let output_dir = job.output_dir.clone();

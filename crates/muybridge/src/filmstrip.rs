@@ -164,11 +164,7 @@ impl FilmStrip {
 
     fn grip_at(&self, x: f64) -> Grip {
         let imp = self.imp();
-        grip_at(
-            x,
-            self.x_of(imp.start.get()),
-            self.x_of(imp.end.get()),
-        )
+        grip_at(x, self.x_of(imp.start.get()), self.x_of(imp.end.get()))
     }
 
     // ---------------------------------------------------------- interaction
@@ -310,7 +306,10 @@ impl FilmStrip {
 
         // Everything outside the selection goes dim. This is what makes the
         // chosen range readable at a glance; the handles only say where it ends.
-        let (start_x, end_x) = (self.x_of(imp.start.get()) as f32, self.x_of(imp.end.get()) as f32);
+        let (start_x, end_x) = (
+            self.x_of(imp.start.get()) as f32,
+            self.x_of(imp.end.get()) as f32,
+        );
         let shade = gdk::RGBA::new(0.0, 0.0, 0.0, 0.55);
         snapshot.append_color(&shade, &graphene::Rect::new(0.0, 0.0, start_x, h));
         snapshot.append_color(&shade, &graphene::Rect::new(end_x, 0.0, w - end_x, h));
@@ -356,12 +355,8 @@ impl FilmStrip {
 
         let grip_h = GRIP_H.min(h);
         let grip = graphene::Rect::new(x - GRIP_W / 2.0, (h - grip_h) / 2.0, GRIP_W, grip_h);
-        let outline = graphene::Rect::new(
-            grip.x() - 1.0,
-            grip.y() - 1.0,
-            GRIP_W + 2.0,
-            grip_h + 2.0,
-        );
+        let outline =
+            graphene::Rect::new(grip.x() - 1.0, grip.y() - 1.0, GRIP_W + 2.0, grip_h + 2.0);
         snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(outline, (GRIP_W + 2.0) / 2.0));
         snapshot.append_color(&edge, &outline);
         snapshot.pop();
@@ -492,7 +487,10 @@ mod tests {
     fn a_press_in_open_ground_seeks_instead_of_grabbing() {
         assert_eq!(grip_at(250.0, 100.0, 400.0), Grip::Playhead);
         // Just outside the slop, and just inside it.
-        assert_eq!(grip_at(100.0 + GRAB_SLOP + 0.1, 100.0, 400.0), Grip::Playhead);
+        assert_eq!(
+            grip_at(100.0 + GRAB_SLOP + 0.1, 100.0, 400.0),
+            Grip::Playhead
+        );
         assert_eq!(grip_at(100.0 + GRAB_SLOP - 0.1, 100.0, 400.0), Grip::Start);
     }
 
