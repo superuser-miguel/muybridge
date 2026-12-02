@@ -15,7 +15,7 @@
 
 id: io.github.superuser_miguel.Muybridge
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -53,7 +53,7 @@ modules:
   # other encoders, network protocols, avdevice, ffplay — is configured out,
   # which keeps the build and the attack surface small.
   #
-  # dav1d comes from the runtime (libdav1d.so.7 is in org.gnome.Platform//49,
+  # dav1d comes from the runtime (libdav1d.so.7 is in org.gnome.Platform//51,
   # its headers in the Sdk), so AV1 decodes at a sensible speed. nasm is in the
   # Sdk too, so the x86 assembly optimisations stay enabled.
   #
@@ -88,8 +88,8 @@ modules:
         sha256: 464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
 
   # ---------------------------------------------------------------- blueprint
-  # Compiles .blp UI files at build time; not needed at runtime. The GNOME 49
-  # Sdk happens to ship 0.18.0 as well, but pinning it here keeps the build
+  # Compiles .blp UI files at build time; not needed at runtime. The GNOME 51
+  # Sdk ships its own (0.22.2), but pinning it here keeps the build
   # reproducible across runtime bumps.
   - name: blueprint-compiler
     buildsystem: meson

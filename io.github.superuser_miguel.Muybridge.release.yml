@@ -31,7 +31,7 @@ id: io.github.superuser_miguel.Muybridge
 branch: stable
 
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
