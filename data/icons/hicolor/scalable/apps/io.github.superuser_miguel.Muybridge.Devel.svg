@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Development builds: the release icon on a grey tile with construction
+       stripes, so the two can be told apart in the app grid (same scheme as
+       Septima's and Vitrine's Devel icons). The stripe band is a path that
+       follows the tile's bottom corners (rx 26), so no clipPath is needed. -->
+  <defs>
+    <linearGradient id="backdrop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8d8d99"/>
+      <stop offset="1" stop-color="#55555f"/>
+    </linearGradient>
+    <linearGradient id="strip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#deddda"/>
+    </linearGradient>
+    <pattern id="stripes" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="10" height="20" fill="#f5c211"/>
+      <rect x="10" width="10" height="20" fill="#2e2e36"/>
+    </pattern>
+  </defs>
+
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#backdrop)"/>
+  <!-- construction band along the bottom edge -->
+  <path d="M10 104 H118 A26 26 0 0 1 94 120 H34 A26 26 0 0 1 10 104 Z" fill="url(#stripes)"/>
+
+  <!-- The filmstrip, as in the release icon but shortened to clear the band. -->
+  <rect x="24" y="18" width="80" height="82" rx="8" fill="url(#strip)"/>
+
+  <g fill="#241f31">
+    <rect x="28" y="24" width="7" height="7" rx="2"/>
+    <rect x="28" y="37" width="7" height="7" rx="2"/>
+    <rect x="28" y="50" width="7" height="7" rx="2"/>
+    <rect x="28" y="63" width="7" height="7" rx="2"/>
+    <rect x="28" y="76" width="7" height="7" rx="2"/>
+    <rect x="28" y="89" width="7" height="7" rx="2"/>
+
+    <rect x="93" y="24" width="7" height="7" rx="2"/>
+    <rect x="93" y="37" width="7" height="7" rx="2"/>
+    <rect x="93" y="50" width="7" height="7" rx="2"/>
+    <rect x="93" y="63" width="7" height="7" rx="2"/>
+    <rect x="93" y="76" width="7" height="7" rx="2"/>
+    <rect x="93" y="89" width="7" height="7" rx="2"/>
+  </g>
+
+  <rect x="40" y="24" width="48" height="22" rx="3" fill="#5e5c64"/>
+  <rect x="40" y="49" width="48" height="22" rx="3" fill="#1c71d8"/>
+  <rect x="40" y="74" width="48" height="22" rx="3" fill="#5e5c64"/>
+</svg>

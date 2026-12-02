@@ -81,7 +81,7 @@ crates/muybridge        the app. window.rs (composite template + all signal
                         filmstrip.rs (the one self-drawing widget).
 src/ui/window.blp       the entire layout. Rust builds no widget tree.
 data/                   desktop entry, AppStream metainfo, icon, gresource
-build-aux/              the Meson -> cargo bridge
+build-aux/              the Meson -> cargo bridge, publish-repo.sh
 ```
 
 Subprocess-wrapper architecture, as with the author's other tools: the UI never
@@ -230,22 +230,54 @@ reach the network even if the sandbox let it.
   4. **More output formats** — AVIF, WebP, TIFF. Sized and measured already;
      see §8 for the numbers, the per-format argv shapes and the test list
   5. **Batch** — a queue of videos sharing one set of settings
-- **M3 — distribution.** AppStream screenshots, GitHub Pages landing page,
-  first `.flatpak` bundle on GitHub Releases. Flathub is not the target, same
-  decision as Foresight and Vitrine.
+  6. **Every frame** — approved 2026-11-27. A third rate mode next to
+     frames-per-second and every-N-seconds: write each decoded frame exactly
+     once (`-fps_mode passthrough`, **no** `fps` filter — a fixed fps re-times
+     VFR video), `%05d` counter, a frame count from ffprobe and an **estimated
+     size** with a warning past ~2 GB, because this mode fills disks.
+     Part two, approved with it: **source frame numbers in still filenames**,
+     `<stem>_<NNNN>_f<frame>.png` (counter first so sorting is unchanged), plus
+     a PNG text chunk with the exact pts and source. Upscale's `findframe.py`
+     then looks the frame up instead of searching the whole video. With
+     passthrough the index is the output counter; with the fps filter it is
+     not, and has to come from `showinfo` or from timestamps the app computes.
+     Vault: "Muybridge - Every-Frame Export Option".
+- **M3 — distribution. DONE (2026-08-13).** Landing page on Pages (`docs/`),
+  signed annotated tag `v0.1.0`, 9.3 MB bundle on GitHub Releases, signed
+  OSTree repo at `superuser-miguel/muybridge-repo`. Flathub is not the target,
+  same decision as Foresight and Vitrine. Outstanding: the AppStream screenshot
+  PNGs (filenames fixed in `docs/screenshots/README.md`).
 
 ## 7. Release flow
 
-Not done yet; when it is, follow the house pipeline:
+The house pipeline (vault: "Flatpak distribution house rules" and "Flatpak dev
+builds - house rules"). First run for v0.1.0 on 2026-08-13.
 
-- Split the manifest: the current dev one (`type: dir`, `--share=network` so
-  cargo can reach crates.io) and a release one pinning a git tag + commit with
-  no network, using a vendored `cargo-sources.json` from
-  flatpak-cargo-generator.
-- `flatpak-builder --repo=repo-release` → `flatpak build-bundle` →
-  `gh release create v0.1.0 Muybridge.flatpak`, with a GPG-signed annotated tag.
-- The release-manifest commit pin necessarily lands in the commit *after* the
-  tag — the same benign circularity as the other projects.
+Three manifests, three jobs:
+
+| Manifest | App id | Job |
+| --- | --- | --- |
+| `…Muybridge.Devel.yml` | `…Muybridge.Devel` | Day-to-day and test builds: `-Dprofile=development`, same runtime as the release, installed **beside** the released app, uninstalled when the testing is done. |
+| `…Muybridge.yml` | `…Muybridge` | CI and a last check of a release-type build. Never `--install`ed. |
+| `…Muybridge.release.yml` | `…Muybridge` | Releases: `branch: stable`, offline, pinned to a tag + commit, crate graph vendored in `cargo-sources.json`. |
+
+A release:
+
+1. Bump the version (meson, Cargo, metainfo `<release>`), regenerate
+   `cargo-sources.json` if `Cargo.lock` changed.
+2. GPG-signed annotated tag **before** `gh release create` — which otherwise
+   invents a lightweight, unsigned tag.
+3. Pin the release manifest to the tag and commit. The pin necessarily lands
+   in the commit *after* the tag, the same benign circularity as the other
+   projects.
+4. `flatpak-builder --repo=repo-release` → `flatpak build-bundle … stable` →
+   attach `Muybridge.flatpak` to the release.
+5. `build-aux/publish-repo.sh` rebuilds the signed OSTree repo, drops the
+   `.Debug` ref, and force-pushes it as one squashed commit to `muybridge-repo`.
+6. Verify from the public URL with a real `flatpak update`, not an HTTP 200.
+
+Both channels are on `stable`, so a bundle and a hosted install upgrade each
+other instead of sitting side by side.
 
 ## 8. Backlog
 

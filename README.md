@@ -41,7 +41,20 @@ with a space, a quote or a `$` in it is just a filename.
 
 ## Status
 
-v0.1.0, working. Not yet released as a bundle — build it yourself for now.
+v0.1.0, released 2026-08-13.
+
+## Installing
+
+From the signed, auto-updating Flatpak repo (updates then arrive with
+`flatpak update`):
+
+```sh
+flatpak install --user https://superuser-miguel.github.io/muybridge-repo/muybridge.flatpakref
+```
+
+A one-off `.flatpak` bundle for offline installs is on
+[GitHub Releases](https://github.com/superuser-miguel/muybridge/releases/latest).
+A bundle has no origin to update from, so prefer the line above.
 
 ## Building
 
@@ -49,19 +62,31 @@ Everything needed is on a normal GNOME development host: GTK 4.12+,
 libadwaita 1.4+, blueprint-compiler, meson, cargo, and ffmpeg on `PATH`.
 
 ```sh
-meson setup builddir -Dprofile=debug
+meson setup builddir -Dprofile=development
 meson compile -C builddir
 meson test -C builddir
 
 MUYBRIDGE_GRESOURCE=builddir/muybridge.gresource ./builddir/muybridge
 ```
 
-Or as a Flatpak, which bundles its own ffmpeg so nothing else is needed:
+Or as a Flatpak, which bundles its own ffmpeg so nothing else is needed. Test
+builds use the **Devel** manifest: it has its own app id, so it installs
+*beside* the released Muybridge as "Muybridge (Devel)" (grey striped icon,
+striped header) instead of replacing it. Uninstall it when you are done:
 
 ```sh
-flatpak-builder --user --install --force-clean build-dir io.github.superuser_miguel.Muybridge.yml
-flatpak run io.github.superuser_miguel.Muybridge
+flatpak-builder --user --install --force-clean --state-dir=.flatpak-builder \
+  build-dir-devel io.github.superuser_miguel.Muybridge.Devel.yml
+flatpak run io.github.superuser_miguel.Muybridge.Devel
+flatpak uninstall --user -y io.github.superuser_miguel.Muybridge.Devel \
+  io.github.superuser_miguel.Muybridge.Devel.Debug
 ```
+
+| Manifest | App id | Job |
+| --- | --- | --- |
+| `…Muybridge.Devel.yml` | `…Muybridge.Devel` | Day-to-day and test builds. Install, look, uninstall. |
+| `…Muybridge.yml` | `…Muybridge` | CI and a last check of a release-type build. Build **without** `--install`. |
+| `…Muybridge.release.yml` | `…Muybridge` | Releases only, offline, pinned to a tag and commit. Published by `build-aux/publish-repo.sh`. |
 
 ## How it fits together
 

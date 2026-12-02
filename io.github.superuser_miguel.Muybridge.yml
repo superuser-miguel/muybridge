@@ -1,11 +1,17 @@
 # Flatpak manifest — Muybridge, a GTK4/libadwaita frame extractor (Rust / gtk4-rs)
 #
-# Build & run:
-#   flatpak-builder --user --install --force-clean build-dir io.github.superuser_miguel.Muybridge.yml
-#   flatpak run io.github.superuser_miguel.Muybridge
+# The RELEASE-ID manifest, for CI and a last check of a release-type build.
+# Build it WITHOUT --install: installed, it would sit on the hosted Muybridge's
+# app id and invite exactly the mix-ups the house rule exists to prevent.
+#   flatpak-builder --user --force-clean --state-dir=.flatpak-builder \
+#     build-dir io.github.superuser_miguel.Muybridge.yml
+#
+# Day-to-day and test builds use io.github.superuser_miguel.Muybridge.Devel.yml
+# (own .Devel app id, installed beside the released app, removed when done).
+# Releases use io.github.superuser_miguel.Muybridge.release.yml.
 #
 # Check the bundled engine without the UI:
-#   flatpak run --command=ffmpeg io.github.superuser_miguel.Muybridge -version
+#   flatpak-builder --run build-dir io.github.superuser_miguel.Muybridge.yml ffmpeg -version
 
 id: io.github.superuser_miguel.Muybridge
 runtime: org.gnome.Platform
@@ -109,3 +115,6 @@ modules:
           - builddir
           - build-dir
           - build-flatpak
+          - build-dir-devel
+          - build-dir-release
+          - repo-release

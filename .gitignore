@@ -5,6 +5,7 @@ Cargo.lock.orig
 
 # Flatpak
 /build-dir
+/build-dir-devel
 /.flatpak-builder
 /repo
 /builddir-flatpak.log

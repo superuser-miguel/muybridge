@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Muybridge
+Name=@app_name@
 GenericName=Frame Extractor
 Comment=Take still frames out of video at any rate you choose
 Type=Application

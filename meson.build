@@ -11,7 +11,22 @@ dependency('libadwaita-1', version: '>= 1.4')
 
 gnome = import('gnome')
 
-application_id = 'io.github.superuser_miguel.Muybridge'
+# Profile -> identity (house rule, vault "Flatpak dev builds - house rules").
+# A development build carries its own app id so it installs BESIDE the released
+# Muybridge, with its own data dir, and can never replace the hosted install.
+# Only the app id gains the suffix: the gresource prefix stays on the base id.
+base_id = 'io.github.superuser_miguel.Muybridge'
+profile = get_option('profile')
+if profile == 'development'
+  application_id = base_id + '.Devel'
+  app_name = 'Muybridge (Devel)'
+  cargo_profile = 'debug'
+else
+  application_id = base_id
+  app_name = 'Muybridge'
+  cargo_profile = 'release'
+endif
+
 prefix = get_option('prefix')
 bindir = prefix / get_option('bindir')
 datadir = prefix / get_option('datadir')
@@ -46,26 +61,38 @@ gnome.compile_resources(
 )
 
 # ---------------------------------------------------------------- Desktop file
-desktop_conf = configuration_data()
-desktop_conf.set('app_id', application_id)
+# The desktop entry and the metainfo are templated on the app id and name, so a
+# development build is "Muybridge (Devel)" in the app grid and never collides
+# with the released app's files.
+id_conf = configuration_data()
+id_conf.set('app_id', application_id)
+id_conf.set('app_name', app_name)
+
 configure_file(
-  input: 'data/io.github.superuser_miguel.Muybridge.desktop.in',
+  input: 'data/' + base_id + '.desktop.in',
   output: application_id + '.desktop',
-  configuration: desktop_conf,
+  configuration: id_conf,
   install: true,
   install_dir: datadir / 'applications',
 )
 
 # ---------------------------------------------------------------- Icon
+# Development builds get the grey tile with the construction-stripe band, so
+# the two can never be mistaken for each other. Installed under the app id
+# either way, which is where the desktop entry and AppStream look for it.
+app_icon = profile == 'development' ? base_id + '.Devel.svg' : base_id + '.svg'
 install_data(
-  'data/icons/hicolor/scalable/apps/io.github.superuser_miguel.Muybridge.svg',
+  'data/icons/hicolor/scalable/apps' / app_icon,
   install_dir: datadir / 'icons' / 'hicolor' / 'scalable' / 'apps',
+  rename: application_id + '.svg',
 )
 
 # ---------------------------------------------------------------- AppStream
-metainfo_file = 'data/' + application_id + '.metainfo.xml'
-install_data(
-  metainfo_file,
+metainfo_file = configure_file(
+  input: 'data/' + base_id + '.metainfo.xml.in',
+  output: application_id + '.metainfo.xml',
+  configuration: id_conf,
+  install: true,
   install_dir: datadir / 'metainfo',
 )
 
@@ -76,7 +103,7 @@ if appstreamcli.found()
   test(
     'metainfo-validate',
     appstreamcli,
-    args: ['validate', '--no-net', '--explain', files(metainfo_file)],
+    args: ['validate', '--no-net', '--explain', metainfo_file],
   )
 endif
 
@@ -97,12 +124,13 @@ custom_target(
     cargo.full_path(),
     meson.current_source_dir() / 'Cargo.toml',
     meson.current_build_dir() / 'cargo-target',
-    get_option('profile'),
+    cargo_profile,
     meson.project_name(),
     '@OUTPUT@',
     application_id,
     pkgdatadir,
     meson.project_version(),
+    profile,
   ],
 )
 

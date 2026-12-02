@@ -50,6 +50,12 @@ echo ">> Building the signed release into a fresh OSTree repo…"
 flatpak-builder --user --force-clean --state-dir="$work/state" \
     --repo="$repo" --gpg-sign="$KEYID" "$build" "$MANIFEST"
 
+# Debug symbols are ~2x the app and the bundle on Releases carries none, so
+# dropping the ref keeps both distribution channels byte-identical (house rule).
+for ref in $(ostree --repo="$repo" refs | grep '\.Debug/' || true); do
+    ostree --repo="$repo" refs --delete "$ref"
+done
+
 echo ">> Generating static deltas + signing the summary…"
 flatpak build-update-repo --generate-static-deltas --prune --gpg-sign="$KEYID" "$repo"
 
@@ -58,6 +64,7 @@ pub="$work/publish"
 mkdir -p "$pub"
 cp -a "$repo" "$pub/repo"
 touch "$pub/.nojekyll"   # serve OSTree byte-for-byte; do not let Jekyll rewrite it
+cp "data/icons/hicolor/scalable/apps/${APP_ID}.svg" "$pub/icon.svg"
 
 key_b64="$(gpg --export "$KEYID" | base64 --wrap=0)"
 cat > "$pub/muybridge.flatpakref" <<EOF
@@ -69,8 +76,20 @@ Title=Muybridge — pull still frames out of video
 Homepage=https://superuser-miguel.github.io/muybridge/
 Comment=Signed Flatpak repo for automatic updates
 GPGKey=${key_b64}
+Icon=${PAGES_URL}/icon.svg
 RuntimeRepo=https://flathub.org/repo/flathub.flatpakrepo
 IsRuntime=false
+EOF
+
+# The same remote without the app: adds the repo only.
+cat > "$pub/muybridge.flatpakrepo" <<EOF
+[Flatpak Repo]
+Title=Muybridge
+Url=${PAGES_URL}/repo/
+Homepage=https://superuser-miguel.github.io/muybridge/
+Comment=Signed Flatpak repo for Muybridge
+Icon=${PAGES_URL}/icon.svg
+GPGKey=${key_b64}
 EOF
 
 cat > "$pub/index.html" <<'EOF'

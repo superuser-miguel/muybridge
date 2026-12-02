@@ -1,7 +1,7 @@
 option(
   'profile',
   type: 'combo',
-  choices: ['release', 'debug'],
-  value: 'release',
-  description: 'Cargo build profile for the app binary',
+  choices: ['default', 'development'],
+  value: 'default',
+  description: 'Build profile: "development" is a debug build with its own .Devel app id, a "Muybridge (Devel)" launcher, the striped Devel icon and the striped devel header, so it installs beside the released app',
 )

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.superuser_miguel.Muybridge</id>
+  <id>@app_id@</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
-  <name>Muybridge</name>
+  <name>@app_name@</name>
   <summary>Take still frames out of video</summary>
 
   <description>
@@ -38,7 +38,7 @@
     </p>
   </description>
 
-  <launchable type="desktop-id">io.github.superuser_miguel.Muybridge.desktop</launchable>
+  <launchable type="desktop-id">@app_id@.desktop</launchable>
 
   <developer id="io.github.superuser_miguel">
     <name>superuser-miguel</name>
