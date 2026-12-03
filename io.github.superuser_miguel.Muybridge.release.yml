@@ -123,6 +123,6 @@ modules:
       # — the same benign circularity as the other house projects.
       - type: git
         url: https://github.com/superuser-miguel/muybridge.git
-        tag: v0.1.0
-        commit: f7b26f94ff31bbd9d0b37a29345f5d8cbe7d55cf
+        tag: v0.2.0
+        commit: 7e28b8c4596f614fd3fa61b90dcb447d94d9c01b
       - cargo-sources.json
