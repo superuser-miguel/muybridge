@@ -45,7 +45,7 @@ with a space, a quote or a `$` in it is just a filename.
 
 ## Status
 
-v0.1.0, released 2026-08-13.
+v0.2.0, released 2026-12-03.
 
 ## Installing
 

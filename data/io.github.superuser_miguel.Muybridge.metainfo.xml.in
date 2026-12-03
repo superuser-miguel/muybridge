@@ -82,6 +82,18 @@
   </branding>
 
   <releases>
+    <release version="0.2.0" date="2026-12-03">
+      <description>
+        <p>Two new ways to say how often a frame is taken.</p>
+        <ul>
+          <li>Every frame: write each frame of the video, or of the trimmed range, exactly once</li>
+          <li>Every few seconds: one frame each time a set amount of video has passed</li>
+          <li>The estimate now shows roughly how much disk a job needs, and asks first when it is past 2 GB</li>
+          <li>Exact frame counts for videos that do not record one, including variable frame rate video</li>
+          <li>Now on the GNOME 51 runtime</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-08-13">
       <description>
         <p>First release.</p>
